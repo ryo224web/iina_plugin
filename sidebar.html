@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    --fg: #fff; --fg2: rgba(255,255,255,.55); --line: rgba(255,255,255,.12);
+    --hover: rgba(255,255,255,.08); --sel: rgba(255,255,255,.16); --accent: #f5c542;
+    --btn: rgba(255,255,255,.10); --btn-hover: rgba(255,255,255,.18); --warn: #ff7b72;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --fg: #111; --fg2: rgba(0,0,0,.5); --line: rgba(0,0,0,.12);
+      --hover: rgba(0,0,0,.06); --sel: rgba(0,0,0,.10); --accent: #c88a00;
+      --btn: rgba(0,0,0,.06); --btn-hover: rgba(0,0,0,.12); --warn: #c0362c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 10px 10px 16px; color: var(--fg);
+    font: 13px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
+    -webkit-user-select: none; user-select: none;
+  }
+  h2 { font-size: 11px; font-weight: 600; color: var(--fg2); margin: 12px 2px 6px; letter-spacing: .04em; }
+  h2:first-child { margin-top: 0; }
+  .row { display: flex; align-items: center; gap: 6px; }
+  .grow { flex: 1; min-width: 0; }
+  button {
+    font: inherit; font-size: 12px; color: var(--fg); background: var(--btn);
+    border: 0; border-radius: 6px; padding: 5px 9px; cursor: default; white-space: nowrap;
+  }
+  button:hover { background: var(--btn-hover); }
+  button.primary { background: var(--accent); color: #111; font-weight: 600; }
+  button.icon { padding: 3px 6px; background: transparent; color: var(--fg2); }
+  button.icon:hover { background: var(--btn-hover); color: var(--fg); }
+  button:disabled { opacity: .35; }
+  .lists { border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
+  .list {
+    display: flex; align-items: center; gap: 6px; padding: 7px 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  .list:last-child { border-bottom: 0; }
+  .list:hover { background: var(--hover); }
+  .list.selected { background: var(--sel); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .list.active .dot { background: var(--accent); }
+  .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .count { color: var(--fg2); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .notice {
+    margin-top: 8px; padding: 6px 8px; border-radius: 6px; font-size: 12px;
+    border-left: 3px solid var(--accent); background: var(--hover);
+  }
+  .items { list-style: none; margin: 0; padding: 0; }
+  .item { display: flex; align-items: center; gap: 4px; padding: 5px 4px 5px 8px; border-radius: 6px; }
+  .item:hover { background: var(--hover); }
+  .item .idx { color: var(--fg2); font-size: 11px; width: 22px; text-align: right; flex: none; font-variant-numeric: tabular-nums; }
+  .item.playing .name { color: var(--accent); font-weight: 600; }
+  .item .acts { display: none; }
+  .item:hover .acts { display: flex; }
+  .empty { color: var(--fg2); padding: 10px 8px; font-size: 12px; }
+  .danger:hover { color: var(--warn); }
+</style>
+</head>
+<body>
+  <h2>プレイリスト</h2>
+  <div id="lists" class="lists"></div>
+  <div class="toolbar">
+    <button id="btn-new">＋ 新規</button>
+    <button id="btn-new-cur" title="今の再生リストの内容で新しいプレイリストを作る">＋ 今の再生リストから</button>
+  </div>
+  <div id="dirty" class="notice" hidden></div>
+
+  <h2 id="sel-title">内容</h2>
+  <div class="row">
+    <button id="btn-switch" class="primary grow">このリストに切り替え</button>
+  </div>
+  <div class="toolbar">
+    <button id="btn-save" title="IINAの今の再生リストでこのリストを上書き">今の再生リストで上書き</button>
+    <button id="btn-add" title="再生中のファイルをこのリストの末尾に追加">再生中の曲を追加</button>
+    <button id="btn-rename">名前変更</button>
+    <button id="btn-dup">複製</button>
+    <button id="btn-up" class="icon" title="上へ">▲</button>
+    <button id="btn-down" class="icon" title="下へ">▼</button>
+    <button id="btn-del" class="icon danger" title="削除">削除</button>
+  </div>
+  <ul id="items" class="items" style="margin-top:8px"></ul>
+
+<script>
+  let state = null;
+  const $ = (id) => document.getElementById(id);
+  const send = (name, data) => iina.postMessage(name, data || {});
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function selectedList() {
+    return state && state.lists.find((l) => l.id === state.selected);
+  }
+
+  function render() {
+    if (!state) return;
+    const box = $("lists");
+    box.textContent = "";
+    state.lists.forEach((l) => {
+      const row = el("div", "list");
+      if (l.id === state.active) row.classList.add("active");
+      if (l.id === state.selected) row.classList.add("selected");
+      row.title = l.id === state.active ? "使用中（ダブルクリックで再読み込み）" : "ダブルクリックで切り替え";
+      row.appendChild(el("span", "dot"));
+      row.appendChild(el("span", "name grow", l.name));
+      row.appendChild(el("span", "count", l.items.length + " 件"));
+      row.addEventListener("click", () => send("select", { id: l.id }));
+      row.addEventListener("dblclick", () => send("switch", { id: l.id, index: 0 }));
+      box.appendChild(row);
+    });
+
+    const active = state.lists.find((l) => l.id === state.active);
+    const dirty = $("dirty");
+    if (state.dirty && active) {
+      dirty.hidden = false;
+      dirty.textContent = "IINAの再生リストが「" + active.name + "」と異なります。保存するには下の「今の再生リストで上書き」を押してください。";
+    } else {
+      dirty.hidden = true;
+    }
+
+    const sel = selectedList();
+    const idx = state.lists.indexOf(sel);
+    $("sel-title").textContent = sel ? "「" + sel.name + "」の内容" : "内容";
+    $("btn-switch").textContent = sel && sel.id === state.active ? "このリストを再読み込み" : "このリストに切り替え";
+    $("btn-add").disabled = !state.nowPlaying;
+    $("btn-up").disabled = idx <= 0;
+    $("btn-down").disabled = idx < 0 || idx >= state.lists.length - 1;
+    $("btn-del").disabled = state.lists.length <= 1;
+
+    const ul = $("items");
+    ul.textContent = "";
+    if (!sel || sel.items.length === 0) {
+      ul.appendChild(el("li", "empty", "項目がありません。IINAで曲を並べてから「今の再生リストで上書き」を押すか、「再生中の曲を追加」を使ってください。"));
+      return;
+    }
+    sel.items.forEach((it, i) => {
+      const li = el("li", "item");
+      if (sel.id === state.active && it.filename === state.nowPlaying) li.classList.add("playing");
+      li.title = it.filename + "\n（ダブルクリックでここから再生）";
+      li.appendChild(el("span", "idx", String(i + 1)));
+      li.appendChild(el("span", "name grow", it.name));
+      const acts = el("span", "acts");
+      const up = el("button", "icon", "▲");
+      up.disabled = i === 0;
+      up.title = "上へ";
+      up.addEventListener("click", (e) => { e.stopPropagation(); send("moveItem", { id: sel.id, index: i, delta: -1 }); });
+      const down = el("button", "icon", "▼");
+      down.disabled = i === sel.items.length - 1;
+      down.title = "下へ";
+      down.addEventListener("click", (e) => { e.stopPropagation(); send("moveItem", { id: sel.id, index: i, delta: 1 }); });
+      const rm = el("button", "icon danger", "✕");
+      rm.title = "このリストから外す（ファイルは消えません）";
+      rm.addEventListener("click", (e) => { e.stopPropagation(); send("removeItem", { id: sel.id, index: i }); });
+      acts.append(up, down, rm);
+      li.appendChild(acts);
+      li.addEventListener("dblclick", () => send("switch", { id: sel.id, index: i }));
+      ul.appendChild(li);
+    });
+  }
+
+  iina.onMessage("state", (s) => { state = s; render(); });
+
+  $("btn-new").addEventListener("click", () => send("create", { fromCurrent: false }));
+  $("btn-new-cur").addEventListener("click", () => send("create", { fromCurrent: true }));
+  $("btn-switch").addEventListener("click", () => { const s = selectedList(); if (s) send("switch", { id: s.id, index: 0 }); });
+  $("btn-save").addEventListener("click", () => { const s = selectedList(); if (s) send("save", { id: s.id }); });
+  $("btn-add").addEventListener("click", () => { const s = selectedList(); if (s) send("addCurrent", { id: s.id }); });
+  $("btn-rename").addEventListener("click", () => { const s = selectedList(); if (s) send("rename", { id: s.id }); });
+  $("btn-dup").addEventListener("click", () => { const s = selectedList(); if (s) send("duplicate", { id: s.id }); });
+  $("btn-del").addEventListener("click", () => { const s = selectedList(); if (s) send("delete", { id: s.id }); });
+  $("btn-up").addEventListener("click", () => { const s = selectedList(); if (s) send("moveList", { id: s.id, delta: -1 }); });
+  $("btn-down").addEventListener("click", () => { const s = selectedList(); if (s) send("moveList", { id: s.id, delta: 1 }); });
+
+  // 他のウィンドウで変更された内容を拾うため、表示に戻ったら再取得
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) send("refresh"); });
+  window.addEventListener("focus", () => send("refresh"));
+
+  send("ready");
+</script>
+</body>
+</html>

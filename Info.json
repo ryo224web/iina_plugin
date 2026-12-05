@@ -1,0 +1,22 @@
+{
+  "name": "Multi Playlist",
+  "identifier": "io.github.ryo224web.multiplaylist",
+  "version": "1.0.0",
+  "ghRepo": "ryo224web/iina_plugin",
+  "ghVersion": 1,
+  "description": "複数のプレイリストを保存し、サイドバーから切り替えられるようにします。",
+  "author": {
+    "name": "ryo224web",
+    "url": "https://github.com/ryo224web"
+  },
+  "entry": "main.js",
+  "sidebarTab": {
+    "name": "プレイリスト管理"
+  },
+  "preferencesPage": "preferences.html",
+  "preferenceDefaults": {
+    "onSwitch": "ask"
+  },
+  "permissions": ["show-osd", "show-alert", "file-system"],
+  "allowedDomains": []
+}

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="utf-8"></head>
+<body>
+  <div class="pref-section">
+    別のプレイリストに切り替えるとき、IINAの再生リストに未保存の変更がある場合：
+    <div style="margin-top: 6px">
+      <label><input type="radio" name="onSwitch" value="ask"> 毎回確認する（おすすめ）</label><br>
+      <label><input type="radio" name="onSwitch" value="save"> 自動で今のリストに保存する</label><br>
+      <label><input type="radio" name="onSwitch" value="discard"> 保存せずに切り替える</label>
+    </div>
+    <p class="small secondary pref-help">
+      「自動で保存」は、Finderから別のファイルを開いた後に切り替えると、そのファイル群で使用中のリストが上書きされる点に注意してください。
+    </p>
+  </div>
+  <div class="pref-section">
+    <p class="small secondary">
+      プレイリストのデータは IINA のプラグインデータフォルダ内の <code>playlists.json</code> に保存されます。
+      プラグインメニューから Ctrl+Option+1〜9 で上から9個目までのリストに切り替えられます。
+    </p>
+  </div>
+</body>
+</html>
